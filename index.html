@@ -1,16 +1,1358 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
-    <link rel="stylesheet" href="style.css">
+    <title>3D 互動音樂置物櫃 (My Music Locker)</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- 載入 Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            transition: background 0.8s ease, color 0.6s ease;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 預設粉彩夢幻光暈背景（對齊參考圖左上柔白藍、右上淡紫光暈） */
+        body.bg-default {
+            background:
+                radial-gradient(circle at 85% 12%, rgba(196, 181, 253, 0.55) 0%, transparent 45%),
+                radial-gradient(circle at 15% 18%, rgba(224, 242, 254, 0.9) 0%, transparent 50%),
+                linear-gradient(135deg, #eef4ff 0%, #e6e9ff 48%, #f5e6f8 100%);
+            color: #1e293b;
+        }
+
+        /* 第 1 櫃：R&B 黑金奢華漸層 */
+        body.bg-rnb {
+            background: radial-gradient(circle at top, #292524 0%, #09090b 65%, #000000 100%);
+            color: #fef3c7;
+        }
+
+        /* 第 2 櫃：英文專區青綠配紅色美式復古風格 */
+        body.bg-english {
+            background: linear-gradient(135deg, #0f766e 0%, #115e59 45%, #991b1b 85%, #dc2626 100%);
+            color: #ffffff;
+        }
+
+        /* 第 3 櫃：日文專區粉紫色夢幻漸層 */
+        body.bg-japanese {
+            background: linear-gradient(135deg, #4c1d95 0%, #86198f 50%, #db2777 100%);
+            color: #fdf4ff;
+        }
+
+        /* 第 4 櫃：K-pop 專區藍粉應援漸變 */
+        body.bg-kpop {
+            background: linear-gradient(135deg, #38bdf8 0%, #818cf8 50%, #f472b6 100%);
+            color: #ffffff;
+        }
+
+        /* 預設模式下的文字高對比與開櫃深色模式文字自適應 */
+        body.bg-default .hero-title { color: #1e293b; }
+        body.bg-default .hero-subtitle { color: #475569; }
+        body:not(.bg-default) .hero-title { color: #ffffff; }
+        body:not(.bg-default) .hero-subtitle { color: rgba(255, 255, 255, 0.85); }
+
+        /* 右側大型黑膠唱片與音符視覺裝飾 */
+        .hero-vinyl-art {
+            transition: opacity 0.6s ease, transform 0.6s ease;
+        }
+        body:not(.bg-default) .hero-vinyl-art {
+            opacity: 0.25;
+        }
+        @keyframes slowHeroSpin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .hero-vinyl-disc {
+            animation: slowHeroSpin 28s linear infinite;
+        }
+        @keyframes noteFloat {
+            0%, 100% { transform: translateY(0px) rotate(-4deg); }
+            50% { transform: translateY(-8px) rotate(5deg); }
+        }
+        .hero-note-1 { animation: noteFloat 3.6s ease-in-out infinite; }
+        .hero-note-2 { animation: noteFloat 4.2s ease-in-out 0.8s infinite; }
+        .hero-note-3 { animation: noteFloat 3.8s ease-in-out 1.5s infinite; }
+        .hero-note-4 { animation: noteFloat 4.5s ease-in-out 0.4s infinite; }
+
+        /* 日文專區星星粒子層 */
+        #starfield {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0;
+            transition: opacity 0.8s ease;
+        }
+        body.bg-japanese #starfield {
+            opacity: 1;
+        }
+        .star-particle {
+            position: absolute;
+            background: #fef08a;
+            border-radius: 50%;
+            box-shadow: 0 0 8px #fef08a, 0 0 14px #f472b6;
+            animation: twinkle 2.5s infinite ease-in-out alternate;
+        }
+        @keyframes twinkle {
+            0% { transform: scale(0.6); opacity: 0.3; }
+            100% { transform: scale(1.3); opacity: 1; }
+        }
+
+        /* 3D 置物櫃透視、舞台位移與進退場動畫 */
+        .locker-perspective {
+            perspective: 1200px;
+            position: relative;
+            will-change: transform, opacity;
+            transition:
+                transform 0.72s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.55s ease;
+            z-index: 10;
+        }
+
+        .locker-perspective.is-focused {
+            z-index: 30;
+        }
+
+        .locker-perspective.is-exiting-left {
+            transform: translate3d(-120vw, 24px, 0) scale(0.86) rotate(-4deg);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 1;
+        }
+        .locker-perspective.is-exiting-right {
+            transform: translate3d(120vw, 24px, 0) scale(0.86) rotate(4deg);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .locker-box {
+            position: relative;
+            height: 365px;
+            border-radius: 22px;
+            box-shadow: 0 18px 34px -10px rgba(30, 41, 59, 0.18);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .locker-box:not(.open):hover {
+            transform: translateY(-5px);
+            box-shadow: 0 24px 40px -10px rgba(30, 41, 59, 0.25);
+        }
+        .locker-box.open {
+            box-shadow: 0 28px 50px -12px rgba(0, 0, 0, 0.45);
+        }
+        .locker-interior {
+            position: absolute;
+            inset: 0;
+            border-radius: 22px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: inset 0 8px 20px rgba(0, 0, 0, 0.45);
+            z-index: 1;
+        }
+        .locker-shelf {
+            height: 5px;
+            background: rgba(255, 255, 255, 0.35);
+            border-radius: 999px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        .locker-door {
+            position: absolute;
+            inset: 0;
+            border-radius: 22px;
+            transform-origin: left center;
+            transform-style: preserve-3d;
+            transition: transform 0.75s cubic-bezier(0.34, 1.4, 0.64, 1);
+            cursor: pointer;
+            z-index: 10;
+        }
+        .locker-box.open .locker-door {
+            transform: rotateY(-112deg);
+        }
+        .door-front, .door-back {
+            position: absolute;
+            inset: 0;
+            border-radius: 22px;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+        }
+        .door-front {
+            padding: 18px 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            border: 2px solid rgba(255, 255, 255, 0.55);
+            box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.65), inset 0 -10px 20px rgba(0, 0, 0, 0.06);
+        }
+        .door-back {
+            transform: rotateY(180deg);
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.15);
+        }
+        .locker-vent {
+            height: 4px;
+            background: rgba(0, 0, 0, 0.14);
+            border-radius: 999px;
+            margin-bottom: 5px;
+        }
+        .interactive-item {
+            cursor: pointer;
+            transition: transform 0.25s ease, filter 0.25s ease;
+        }
+        .interactive-item:hover {
+            transform: scale(1.04);
+            filter: brightness(1.06);
+        }
+
+        /* 黑膠唱片旋轉動畫 */
+        @keyframes spinVinyl {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .spinning {
+            animation: spinVinyl 4s linear infinite;
+        }
+
+        /* 門內側圖案輕微漂浮動畫 */
+        @keyframes floatDeco {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-6px) rotate(6deg); }
+        }
+        .deco-float {
+            animation: floatDeco 3s ease-in-out infinite;
+        }
+        .deco-float-delay {
+            animation: floatDeco 3.5s ease-in-out 1.2s infinite;
+        }
+
+        /* 美式復古波點底紋 (英文專區門內側) */
+        .retro-polka-bg {
+            background-color: #0f766e;
+            background-image: radial-gradient(rgba(255, 255, 255, 0.35) 3px, transparent 3px),
+                              radial-gradient(rgba(239, 68, 68, 0.45) 3px, transparent 3px);
+            background-size: 24px 24px;
+            background-position: 0 0, 12px 12px;
+        }
+
+        /* DJ 台音量推桿樣式 */
+        .dj-fader-track {
+            position: relative;
+            width: 8px;
+            height: 52px;
+            background: #0f172a;
+            border-radius: 999px;
+            border: 1px solid rgba(255,255,255,0.15);
+            box-shadow: inset 0 2px 6px rgba(0,0,0,0.8);
+            cursor: ns-resize;
+            touch-action: none;
+        }
+        .dj-fader-fill {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            border-radius: 999px;
+            transition: background 0.5s ease;
+        }
+        .dj-fader-knob {
+            position: absolute;
+            left: 50%;
+            transform: translate(-50%, 50%);
+            width: 22px;
+            height: 12px;
+            border-radius: 3px;
+            background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 100%);
+            border: 1px solid #475569;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.6), inset 0 1px 0 #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+        }
+        .dj-fader-knob::after {
+            content: '';
+            width: 14px;
+            height: 2px;
+            background: #0f172a;
+            border-radius: 1px;
+        }
+
+        /* 鍵盤快捷鍵浮動提示 Toast */
+        #shortcutToast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translate(-50%, -20px);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+            z-index: 60;
+        }
+        #shortcutToast.show {
+            opacity: 1;
+            transform: translate(-50%, 0);
+        }
+    </style>
 </head>
+<body class="bg-default pb-36">
 
-<body>
-    <h1>My first Website</h1>
-    <p>第一个人版本</p>
+    <!-- 日文專區閃爍星星層 -->
+    <div id="starfield"></div>
+
+    <!-- 鍵盤操作即時回饋提示 -->
+    <div id="shortcutToast" class="px-4 py-2 rounded-full bg-slate-900/90 text-white text-xs font-bold shadow-xl border border-white/20 backdrop-blur-md flex items-center gap-2">
+        <span id="shortcutToastIcon">⏸️</span>
+        <span id="shortcutToastText">已暫停音樂</span>
+    </div>
+
+    <!-- 頂部非對稱雙欄 Hero 區塊（左側標題與 AI 輸入框 ＋ 右側黑膠唱片與飄浮音符視覺裝飾） -->
+    <header id="pageHeader" class="relative z-10 max-w-6xl mx-auto pt-14 md:pt-20 px-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 items-center gap-6">
+            
+            <!-- 左欄：標題與 AI 心情輸入框（占 7 欄，左對齊） -->
+            <div class="lg:col-span-7 text-left">
+                <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/85 backdrop-blur-md text-slate-700 text-[11px] font-bold shadow-sm border border-white/80 mb-5">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-500"></i>
+                    <span class="tracking-wider">3D INTERACTIVE MUSIC LOCKER & AI JUKEBOX</span>
+                </div>
+
+                <h1 class="hero-title text-3xl sm:text-4xl md:text-[42px] font-black tracking-tight leading-tight">
+                    我的秘密音樂置物櫃
+                </h1>
+
+                <p class="hero-subtitle text-xs sm:text-sm font-medium mt-3.5 mb-6 leading-relaxed">
+                    點擊任意置物櫃門切換專屬主題氛圍與燈光（按空白鍵 1 下暫停／播放、按 2 下關門）
+                </p>
+
+                <!-- AI 心情推薦互動列（緊湊左對齊膠囊卡片） -->
+                <div id="aiJukeboxPanel" class="max-w-xl bg-white/90 backdrop-blur-md p-1.5 rounded-2xl shadow-lg shadow-indigo-950/5 border border-white flex flex-col sm:flex-row gap-2 text-slate-800">
+                    <input id="moodInput" type="text" placeholder="輸入現在的心情（例如：深夜想放鬆、讀書需要衝勁、好想去東京...）"
+                        class="flex-1 px-4 py-2.5 rounded-xl bg-transparent text-xs sm:text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none"
+                        onkeypress="if(event.key === 'Enter') askAIMood()">
+                    <button onclick="askAIMood()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 text-white font-bold text-xs sm:text-sm shadow-md shadow-indigo-500/25 hover:opacity-95 transition flex items-center justify-center gap-1.5 shrink-0">
+                        <i data-lucide="wand-2" class="w-4 h-4"></i>
+                        <span>AI 為我開櫃</span>
+                    </button>
+                </div>
+
+                <!-- AI 回覆小卡顯示區 -->
+                <div id="aiResponseBox" class="hidden max-w-xl mt-3 p-3 rounded-xl bg-white/95 backdrop-blur-md text-slate-800 text-xs font-medium shadow border border-indigo-200 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2 text-left">
+                        <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 font-bold shrink-0">AI 推薦</span>
+                        <span id="aiResponseText"></span>
+                    </div>
+                    <button onclick="document.getElementById('aiResponseBox').classList.add('hidden')" class="text-slate-400 hover:text-slate-600">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 右欄：大型半透明黑膠唱片與飄浮音符（占 5 欄，重現參考圖右上角視覺） -->
+            <div class="hidden lg:flex lg:col-span-5 relative h-56 items-center justify-end select-none pointer-events-none hero-vinyl-art">
+                <!-- 柔白四角星芒 -->
+                <svg class="w-9 h-9 text-white/80 absolute left-4 top-8" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 1L14.5 9.5L23 12L14.5 14.5L12 23L9.5 14.5L1 12L9.5 9.5L12 1Z"/>
+                </svg>
+
+                <!-- 漂浮音符 1（左上） -->
+                <svg class="w-6 h-6 text-indigo-500/60 absolute left-28 top-1 hero-note-1" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+                </svg>
+
+                <!-- 漂浮音符 2（中上） -->
+                <svg class="w-7 h-7 text-indigo-500/65 absolute left-24 top-14 hero-note-2" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M21 3v12.5a3.5 3.5 0 1 1-2-3.16V6.4l-9 2.25v8.85a3.5 3.5 0 1 1-2-3.16V5l13-2z"/>
+                </svg>
+
+                <!-- 漂浮音符 3（左下） -->
+                <svg class="w-6 h-6 text-purple-400/70 absolute left-44 bottom-6 hero-note-3" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+                </svg>
+
+                <!-- 大型立體斜向黑膠唱片 -->
+                <div class="relative w-60 h-60 -mr-4 -mt-4 drop-shadow-[0_20px_30px_rgba(79,70,229,0.2)]">
+                    <svg class="w-full h-full hero-vinyl-disc" viewBox="0 0 240 240">
+                        <defs>
+                            <radialGradient id="vinylGrad" cx="35%" cy="30%" r="70%">
+                                <stop offset="0%" stop-color="#a5b4fc" stop-opacity="0.85"/>
+                                <stop offset="45%" stop-color="#6366f1" stop-opacity="0.65"/>
+                                <stop offset="100%" stop-color="#312e81" stop-opacity="0.82"/>
+                            </radialGradient>
+                            <linearGradient id="vinylSheen" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.55"/>
+                                <stop offset="50%" stop-color="#ffffff" stop-opacity="0.05"/>
+                                <stop offset="100%" stop-color="#ffffff" stop-opacity="0.4"/>
+                            </linearGradient>
+                        </defs>
+                        <!-- 唱片外盤 -->
+                        <circle cx="120" cy="120" r="112" fill="url(#vinylGrad)" stroke="rgba(255,255,255,0.65)" stroke-width="2"/>
+                        <!-- 唱片光澤反光 -->
+                        <circle cx="120" cy="120" r="110" fill="url(#vinylSheen)"/>
+                        <!-- 同心音軌細紋 -->
+                        <circle cx="120" cy="120" r="96" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.2"/>
+                        <circle cx="120" cy="120" r="82" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+                        <circle cx="120" cy="120" r="68" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.2"/>
+                        <circle cx="120" cy="120" r="54" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.2"/>
+                        <!-- 中心淺藍白唱片標籤 -->
+                        <circle cx="120" cy="120" r="38" fill="#e0e7ff" stroke="rgba(255,255,255,0.9)" stroke-width="2.5"/>
+                        <!-- 中心軸孔 -->
+                        <circle cx="120" cy="120" r="9" fill="#94a3b8" opacity="0.55"/>
+                    </svg>
+                </div>
+
+                <!-- 漂浮音符 4（右下雙音符） -->
+                <svg class="w-9 h-9 text-indigo-400/75 absolute right-6 bottom-0 hero-note-4" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M21 3v12.5a3.5 3.5 0 1 1-2-3.16V6.4l-9 2.25v8.85a3.5 3.5 0 1 1-2-3.16V5l13-2z"/>
+                </svg>
+            </div>
+        </div>
+    </header>
+
+    <!-- 四個 3D 互動置物櫃展示區 -->
+    <main id="lockerStage" class="relative z-10 max-w-6xl mx-auto px-6 mt-10 md:mt-14">
+        <div id="lockerGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+
+            <!-- ==================== 第 1 櫃：R&B 櫃子 ==================== -->
+            <div id="locker-0" class="locker-perspective">
+                <div class="locker-box" id="box-0">
+                    <!-- 櫃子內部 -->
+                    <div class="locker-interior bg-gradient-to-b from-zinc-900 via-stone-900 to-black border-2 border-amber-500/60">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-black tracking-widest text-amber-400 bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/40">NO.01 R&B</span>
+                        </div>
+
+                        <div class="my-auto">
+                            <div class="bg-zinc-900/90 border border-amber-500/50 rounded-xl p-2 text-center shadow-lg interactive-item" onclick="selectLockerTrack(0, 0, true)">
+                                <div class="text-[10px] font-bold text-amber-400 tracking-wider mb-1">✨ 點擊播放 R&B 精選</div>
+                                <svg class="w-14 h-14 mx-auto" viewBox="0 0 100 100">
+                                    <rect x="10" y="15" width="80" height="70" rx="8" fill="#18181b" stroke="#fbbf24" stroke-width="3"/>
+                                    <circle cx="48" cy="50" r="24" fill="#09090b" stroke="#d97706" stroke-width="2"/>
+                                    <circle cx="48" cy="50" r="9" fill="#fbbf24"/>
+                                    <circle cx="48" cy="50" r="2.5" fill="#09090b"/>
+                                    <path d="M76 25 L65 55" stroke="#fde68a" stroke-width="3" stroke-linecap="round"/>
+                                </svg>
+                                <div class="text-[11px] font-bold text-amber-200 mt-1">4 首 Spotify 歌單</div>
+                            </div>
+                            <div class="locker-shelf !bg-amber-400/50 mt-2"></div>
+                        </div>
+
+                        <div class="bg-black/60 border border-amber-500/30 rounded-lg p-2 space-y-1">
+                            <div class="text-[10px] text-amber-400 font-bold mb-0.5">點擊切換 R&B 曲目：</div>
+                            <button onclick="selectLockerTrack(0, 0, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-200 truncate transition">▶ Track 01 (R&B Vibe)</button>
+                            <button onclick="selectLockerTrack(0, 1, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-200 truncate transition">▶ Track 02 (Late Night)</button>
+                            <button onclick="selectLockerTrack(0, 2, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-200 truncate transition">▶ Track 03 (Slow Jam)</button>
+                            <button onclick="selectLockerTrack(0, 3, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-200 truncate transition">▶ Track 04 (Midnight Soul)</button>
+                        </div>
+                    </div>
+
+                    <!-- 3D 櫃門（對齊參考圖黑金磨砂卡片風格） -->
+                    <div class="locker-door" onclick="toggleLocker(0)">
+                        <div class="door-front bg-gradient-to-b from-[#2b2927] via-[#1f1d1b] to-[#141312] text-amber-300 !border-amber-400/50">
+                            <div>
+                                <div class="flex justify-between items-center mb-3.5">
+                                    <span class="px-2.5 py-0.5 rounded-full bg-amber-300 text-zinc-900 text-[11px] font-black shadow-sm">01</span>
+                                    <span class="text-[10px] font-bold tracking-widest text-amber-300/90">BLACK & GOLD</span>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <div class="locker-vent !bg-amber-300/25"></div>
+                                    <div class="locker-vent !bg-amber-300/25"></div>
+                                    <div class="locker-vent !bg-amber-300/25"></div>
+                                </div>
+                            </div>
+                            <div class="my-auto text-center">
+                                <div class="inline-flex items-center justify-center mb-2.5">
+                                    <i data-lucide="disc-3" class="w-9 h-9 text-amber-300 drop-shadow-[0_0_10px_rgba(252,211,77,0.45)]"></i>
+                                </div>
+                                <h2 class="text-lg font-black tracking-wide text-amber-300">R&B 櫃子</h2>
+                                <p class="text-[11px] text-amber-100/70 mt-1">點擊開啟黑金靈魂空間</p>
+                            </div>
+                            <div class="flex items-end justify-between">
+                                <span class="text-[9px] font-semibold tracking-wider text-amber-300/75">TAP TO OPEN</span>
+                                <div class="w-2.5 h-8 rounded-full bg-gradient-to-b from-amber-200 to-amber-400 shadow"></div>
+                            </div>
+                        </div>
+                        <!-- 門內側圖案裝飾：黑金飄動音符 -->
+                        <div class="door-back bg-gradient-to-b from-zinc-950 via-neutral-900 to-black border-amber-500/60 overflow-hidden items-center justify-around py-6">
+                            <svg class="w-10 h-10 text-amber-300 deco-float drop-shadow-[0_0_8px_rgba(251,191,36,0.7)]" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+                            </svg>
+                            <svg class="w-12 h-12 text-amber-400 deco-float-delay drop-shadow-[0_0_10px_rgba(245,158,11,0.8)]" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M21 3v12.5a3.5 3.5 0 1 1-2-3.16V6.4l-9 2.25v8.85a3.5 3.5 0 1 1-2-3.16V5l13-2z"/>
+                            </svg>
+                            <svg class="w-9 h-9 text-yellow-200 deco-float drop-shadow-[0_0_8px_rgba(254,240,138,0.6)]" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== 第 2 櫃：英文專區 ==================== -->
+            <div id="locker-1" class="locker-perspective">
+                <div class="locker-box" id="box-1">
+                    <!-- 櫃子內部 -->
+                    <div class="locker-interior bg-gradient-to-b from-teal-800 via-teal-900 to-red-900 border-2 border-red-400/70">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-black tracking-widest text-white bg-red-600 px-2.5 py-0.5 rounded-full">NO.02 ENG</span>
+                        </div>
+
+                        <div class="my-auto">
+                            <div class="bg-white/95 rounded-xl p-2 text-center shadow-lg interactive-item" onclick="selectLockerTrack(1, 0, true)">
+                                <div class="text-[10px] font-bold text-red-600 tracking-wider mb-1">🍔 點擊播放英文專區</div>
+                                <svg class="w-14 h-14 mx-auto" viewBox="0 0 100 100">
+                                    <path d="M25 85 L25 40 A25 25 0 0 1 75 40 L75 85 Z" fill="#dc2626" stroke="#0d9488" stroke-width="4"/>
+                                    <path d="M33 42 A17 17 0 0 1 67 42 Z" fill="#fef08a"/>
+                                    <rect x="35" y="55" width="30" height="20" rx="3" fill="#0d9488"/>
+                                    <circle cx="50" cy="65" r="5" fill="#ffffff"/>
+                                </svg>
+                                <div class="text-[11px] font-bold text-teal-800 mt-1">4 首 Spotify 歌單</div>
+                            </div>
+                            <div class="locker-shelf mt-2"></div>
+                        </div>
+
+                        <div class="bg-black/40 rounded-lg p-2 space-y-1">
+                            <div class="text-[10px] text-teal-200 font-bold mb-0.5">點擊切換英文曲目：</div>
+                            <button onclick="selectLockerTrack(1, 0, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-teal-500/40 hover:bg-red-500/60 text-white truncate transition">▶ Track 01 (English Hit)</button>
+                            <button onclick="selectLockerTrack(1, 1, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-teal-500/40 hover:bg-red-500/60 text-white truncate transition">▶ Track 02 (American Vibe)</button>
+                            <button onclick="selectLockerTrack(1, 2, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-teal-500/40 hover:bg-red-500/60 text-white truncate transition">▶ Track 03 (Retro Diner)</button>
+                            <button onclick="selectLockerTrack(1, 3, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-teal-500/40 hover:bg-red-500/60 text-white truncate transition">▶ Track 04 (Sunset Drive)</button>
+                        </div>
+                    </div>
+
+                    <!-- 3D 櫃門（對齊參考圖青綠漸層暖紅底卡片） -->
+                    <div class="locker-door" onclick="toggleLocker(1)">
+                        <div class="door-front bg-gradient-to-b from-[#499b8e] via-[#4a9488] to-[#b95754] text-white">
+                            <div>
+                                <div class="flex justify-between items-center mb-3.5">
+                                    <span class="px-2.5 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-black shadow-sm">02</span>
+                                    <span class="text-[10px] font-bold tracking-widest text-white/95">RETRO DINER</span>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <div class="locker-vent"></div>
+                                    <div class="locker-vent"></div>
+                                    <div class="locker-vent"></div>
+                                </div>
+                            </div>
+                            <div class="my-auto text-center">
+                                <div class="inline-flex items-center justify-center mb-2.5">
+                                    <i data-lucide="radio" class="w-9 h-9 text-white drop-shadow"></i>
+                                </div>
+                                <h2 class="text-lg font-black tracking-wide">英文專區</h2>
+                                <p class="text-[11px] text-white/85 mt-1">點擊開啟青綠撞紅美式風</p>
+                            </div>
+                            <div class="flex items-end justify-between">
+                                <span class="text-[9px] font-semibold tracking-wider text-white/80">TAP TO OPEN</span>
+                                <div class="w-2.5 h-8 rounded-full bg-white shadow"></div>
+                            </div>
+                        </div>
+                        <!-- 門內側圖案裝飾：美式復古波點＋可樂元素 -->
+                        <div class="door-back retro-polka-bg border-red-400/80 overflow-hidden items-center justify-around py-6">
+                            <div class="w-4 h-4 rounded-full bg-red-500 border-2 border-white shadow deco-float"></div>
+                            <svg class="w-14 h-16 deco-float-delay drop-shadow-md" viewBox="0 0 64 80">
+                                <path d="M36 6 L44 22" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+                                <rect x="16" y="20" width="32" height="6" rx="3" fill="#ffffff"/>
+                                <path d="M19 26 L45 26 L41 72 C41 74 39 76 37 76 L27 76 C25 76 23 74 23 72 Z" fill="#dc2626" stroke="#ffffff" stroke-width="2.5"/>
+                                <path d="M21 46 Q32 40 43 46 L42 54 Q32 48 22 54 Z" fill="#ffffff"/>
+                                <circle cx="28" cy="34" r="2" fill="#fef08a"/>
+                                <circle cx="36" cy="37" r="1.5" fill="#ffffff"/>
+                                <circle cx="32" cy="63" r="2.5" fill="#fef08a"/>
+                            </svg>
+                            <div class="flex gap-3 items-center deco-float">
+                                <span class="w-3.5 h-3.5 rounded-full bg-white shadow"></span>
+                                <span class="w-5 h-5 rounded-full bg-red-600 border-2 border-white shadow"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== 第 3 櫃：日文專區 ==================== -->
+            <div id="locker-2" class="locker-perspective">
+                <div class="locker-box" id="box-2">
+                    <!-- 櫃子內部 -->
+                    <div class="locker-interior bg-gradient-to-b from-purple-800 via-fuchsia-800 to-pink-700 border-2 border-pink-300/80">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-black tracking-widest text-purple-950 bg-pink-200 px-2.5 py-0.5 rounded-full">NO.03 J-POP</span>
+                        </div>
+
+                        <div class="my-auto">
+                            <div class="bg-white/95 rounded-xl p-2 text-center shadow-lg interactive-item" onclick="selectLockerTrack(2, 0, true)">
+                                <div class="text-[10px] font-bold text-purple-600 tracking-wider mb-1">🌟 點擊播放日文專區</div>
+                                <svg class="w-14 h-14 mx-auto" viewBox="0 0 100 100">
+                                    <rect x="18" y="20" width="64" height="60" rx="12" fill="#e879f9" stroke="#7e22ce" stroke-width="3"/>
+                                    <polygon points="50,28 55,42 70,42 58,51 62,65 50,56 38,65 42,51 30,42 45,42" fill="#fef08a" stroke="#a855f7" stroke-width="2"/>
+                                </svg>
+                                <div class="text-[11px] font-bold text-purple-800 mt-1">4 首 Spotify 歌單</div>
+                            </div>
+                            <div class="locker-shelf mt-2"></div>
+                        </div>
+
+                        <div class="bg-black/35 rounded-lg p-2 space-y-1">
+                            <div class="text-[10px] text-pink-200 font-bold mb-0.5">點擊切換日文曲目：</div>
+                            <button onclick="selectLockerTrack(2, 0, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-pink-400/30 hover:bg-purple-500/60 text-white truncate transition">▶ Track 01 (J-Pop Star)</button>
+                            <button onclick="selectLockerTrack(2, 1, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-pink-400/30 hover:bg-purple-500/60 text-white truncate transition">▶ Track 02 (Tokyo Night)</button>
+                            <button onclick="selectLockerTrack(2, 2, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-pink-400/30 hover:bg-purple-500/60 text-white truncate transition">▶ Track 03 (Dreamy Melody)</button>
+                            <button onclick="selectLockerTrack(2, 3, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-pink-400/30 hover:bg-purple-500/60 text-white truncate transition">▶ Track 04 (Starlight Wish)</button>
+                        </div>
+                    </div>
+
+                    <!-- 3D 櫃門（對齊參考圖粉紫漸層星空卡片） -->
+                    <div class="locker-door" onclick="toggleLocker(2)">
+                        <div class="door-front bg-gradient-to-b from-[#c084fc] via-[#d97cf3] to-[#f472b6] text-white">
+                            <div>
+                                <div class="flex justify-between items-center mb-3.5">
+                                    <span class="px-2.5 py-0.5 rounded-full bg-white text-purple-700 text-[11px] font-black shadow-sm">03</span>
+                                    <span class="text-[10px] font-bold tracking-widest text-white/95">STARRY NIGHT</span>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <div class="locker-vent"></div>
+                                    <div class="locker-vent"></div>
+                                    <div class="locker-vent"></div>
+                                </div>
+                            </div>
+                            <div class="my-auto text-center">
+                                <div class="inline-flex items-center justify-center mb-2.5">
+                                    <i data-lucide="sparkles" class="w-9 h-9 text-yellow-200 drop-shadow"></i>
+                                </div>
+                                <h2 class="text-lg font-black tracking-wide">日文專區</h2>
+                                <p class="text-[11px] text-white/90 mt-1">點擊開啟粉紫星光夜空</p>
+                            </div>
+                            <div class="flex items-end justify-between">
+                                <span class="text-[9px] font-semibold tracking-wider text-white/85">TAP TO OPEN</span>
+                                <div class="w-2.5 h-8 rounded-full bg-yellow-200 shadow"></div>
+                            </div>
+                        </div>
+                        <!-- 門內側圖案裝飾：粉紫兔子與閃爍星星 -->
+                        <div class="door-back bg-gradient-to-b from-purple-500 via-fuchsia-500 to-pink-500 border-pink-200/80 overflow-hidden items-center justify-around py-6">
+                            <svg class="w-9 h-9 text-yellow-200 deco-float drop-shadow-[0_0_8px_rgba(254,240,138,0.9)]" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/>
+                            </svg>
+                            <svg class="w-16 h-16 deco-float-delay drop-shadow-md" viewBox="0 0 80 80">
+                                <ellipse cx="30" cy="22" rx="6" ry="16" fill="#ffffff"/>
+                                <ellipse cx="30" cy="22" rx="3" ry="11" fill="#f9a8d4"/>
+                                <ellipse cx="50" cy="22" rx="6" ry="16" fill="#ffffff"/>
+                                <ellipse cx="50" cy="22" rx="3" ry="11" fill="#f9a8d4"/>
+                                <circle cx="40" cy="48" r="20" fill="#ffffff"/>
+                                <circle cx="33" cy="46" r="2.5" fill="#4c1d95"/>
+                                <circle cx="47" cy="46" r="2.5" fill="#4c1d95"/>
+                                <ellipse cx="28" cy="51" rx="3.5" ry="2" fill="#f472b6" opacity="0.7"/>
+                                <ellipse cx="52" cy="51" rx="3.5" ry="2" fill="#f472b6" opacity="0.7"/>
+                                <path d="M38 51 L42 51 L40 53.5 Z" fill="#ec4899"/>
+                            </svg>
+                            <div class="flex items-center gap-2 deco-float">
+                                <svg class="w-6 h-6 text-yellow-200" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/>
+                                </svg>
+                                <svg class="w-4 h-4 text-pink-100" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== 第 4 櫃：K-pop 專區 ==================== -->
+            <div id="locker-3" class="locker-perspective">
+                <div class="locker-box" id="box-3">
+                    <!-- 櫃子內部 -->
+                    <div class="locker-interior bg-gradient-to-b from-sky-500 via-indigo-400 to-pink-500 border-2 border-white/80">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-black tracking-widest text-white bg-pink-500 px-2.5 py-0.5 rounded-full">NO.04 K-POP</span>
+                        </div>
+
+                        <div class="my-auto">
+                            <div class="bg-white/95 rounded-xl p-2 text-center shadow-lg interactive-item" onclick="selectLockerTrack(3, 0, true)">
+                                <div class="text-[10px] font-bold text-pink-500 tracking-wider mb-1">💖 點擊播放 K-pop 專區</div>
+                                <svg class="w-14 h-14 mx-auto" viewBox="0 0 100 100">
+                                    <circle cx="50" cy="42" r="24" fill="#e0f2fe" stroke="#38bdf8" stroke-width="3"/>
+                                    <path d="M50 53 C35 42 35 30 44 30 C48 30 50 34 50 34 C50 34 52 30 56 30 C65 30 65 42 50 53 Z" fill="#f472b6"/>
+                                    <rect x="44" y="66" width="12" height="22" rx="4" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+                                </svg>
+                                <div class="text-[11px] font-bold text-sky-700 mt-1">4 首 Spotify 歌單</div>
+                            </div>
+                            <div class="locker-shelf mt-2"></div>
+                        </div>
+
+                        <div class="bg-black/35 rounded-lg p-2 space-y-1">
+                            <div class="text-[10px] text-sky-100 font-bold mb-0.5">點擊切換 K-pop 曲目：</div>
+                            <button onclick="selectLockerTrack(3, 0, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-sky-400/30 hover:bg-pink-500/60 text-white truncate transition">▶ Track 01 (K-Pop Chart)</button>
+                            <button onclick="selectLockerTrack(3, 1, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-sky-400/30 hover:bg-pink-500/60 text-white truncate transition">▶ Track 02 (Idol Stage)</button>
+                            <button onclick="selectLockerTrack(3, 2, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-sky-400/30 hover:bg-pink-500/60 text-white truncate transition">▶ Track 03 (Pink & Blue)</button>
+                            <button onclick="selectLockerTrack(3, 3, true)" class="w-full text-left text-[10px] px-2 py-0.5 rounded bg-sky-400/30 hover:bg-pink-500/60 text-white truncate transition">▶ Track 04 (Encore Spark)</button>
+                        </div>
+                    </div>
+
+                    <!-- 3D 櫃門（對齊參考圖晴空藍漸層柔粉卡片） -->
+                    <div class="locker-door" onclick="toggleLocker(3)">
+                        <div class="door-front bg-gradient-to-b from-[#9fd3fa] via-[#b8cefa] to-[#f7b8da] text-slate-800">
+                            <div>
+                                <div class="flex justify-between items-center mb-3.5">
+                                    <span class="px-2.5 py-0.5 rounded-full bg-pink-500 text-white text-[11px] font-black shadow-sm">04</span>
+                                    <span class="text-[10px] font-bold tracking-widest text-slate-800/90">IDOL STAGE</span>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <div class="locker-vent"></div>
+                                    <div class="locker-vent"></div>
+                                    <div class="locker-vent"></div>
+                                </div>
+                            </div>
+                            <div class="my-auto text-center">
+                                <div class="inline-flex items-center justify-center mb-2.5">
+                                    <i data-lucide="heart" class="w-9 h-9 text-pink-500 fill-pink-500 drop-shadow-sm"></i>
+                                </div>
+                                <h2 class="text-lg font-black tracking-wide text-slate-900">K-pop 專區</h2>
+                                <p class="text-[11px] text-slate-700/85 mt-1">點擊開啟藍粉應援舞台</p>
+                            </div>
+                            <div class="flex items-end justify-between">
+                                <span class="text-[9px] text-slate-700/80 font-semibold tracking-wider">TAP TO OPEN</span>
+                                <div class="w-2.5 h-8 rounded-full bg-white shadow"></div>
+                            </div>
+                        </div>
+                        <!-- 門內側圖案裝飾：K-pop 藍粉漂浮愛心 -->
+                        <div class="door-back bg-gradient-to-b from-sky-400 via-indigo-300 to-pink-400 border-white/80 overflow-hidden items-center justify-around py-6">
+                            <svg class="w-10 h-10 text-white deco-float drop-shadow" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                            </svg>
+                            <svg class="w-14 h-14 text-pink-500 deco-float-delay drop-shadow-[0_0_10px_rgba(255,255,255,0.85)]" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                            </svg>
+                            <svg class="w-9 h-9 text-sky-100 deco-float drop-shadow" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- 底部固定 Spotify 音樂播放器 & DJ 混音台音量控制器 Bar（對齊參考圖緊湊單條深色圓角膠囊） -->
+    <footer id="musicPlayerBar" class="fixed bottom-4 left-1/2 -translate-x-1/2 w-[95%] max-w-6xl bg-[#161b26]/95 backdrop-blur-xl text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-white/10 z-50">
+        <div class="flex flex-col md:flex-row items-center justify-between gap-3">
+            <!-- 左側：DJ 混音台音量控制器 + 目前櫃子與選曲切換 -->
+            <div class="flex items-center gap-4 w-full md:w-auto justify-between md:justify-start">
+                
+                <!-- DJ 混音台音量推桿控制器 (精簡一體化外觀) -->
+                <div class="flex items-center gap-2.5 px-2 py-1" title="上下滑動調整 DJ 混音台音量">
+                    <div class="flex flex-col justify-between h-12 text-[8px] font-mono text-slate-400 select-none">
+                        <span>MAX</span>
+                        <span>-6dB</span>
+                        <span>MIN</span>
+                    </div>
+                    <div id="djFaderTrack" class="dj-fader-track">
+                        <div id="djFaderFill" class="dj-fader-fill bg-gradient-to-t from-amber-600 to-amber-300" style="height: 75%;"></div>
+                        <div id="djFaderKnob" class="dj-fader-knob" style="bottom: 75%;"></div>
+                    </div>
+                    <div class="flex flex-col items-center justify-between h-12">
+                        <span class="text-[9px] font-bold tracking-wider text-slate-400 uppercase">DJ VOL</span>
+                        <span id="djVolumeText" class="text-xs font-mono font-bold text-amber-300">75%</span>
+                        <button onclick="toggleMuteDJ()" id="djMuteBtn" class="text-slate-300 hover:text-white transition" title="靜音切換">
+                            <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 唱片與目前曲目資訊 -->
+                <div class="flex items-center gap-3">
+                    <div id="vinylDisc" onclick="togglePlayPause()" class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-200 flex items-center justify-center shadow-inner shrink-0 border-2 border-slate-700 spinning transition-all duration-500 cursor-pointer" title="點擊暫停／播放（或按空白鍵）">
+                        <div class="w-2.5 h-2.5 rounded-full bg-slate-900"></div>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span id="playerZoneBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-400 text-black">R&B 櫃子</span>
+                            <span id="playerTrackNum" class="text-xs font-bold text-slate-200">Track 01 / 04</span>
+                        </div>
+                        <p id="playerStatusHint" class="text-[11px] text-slate-400 mt-0.5">空白鍵 1 下暫停・2 下關門・拖曳左側調音</p>
+                    </div>
+                </div>
+
+                <!-- 1 / 2 / 3 / 4 快捷切換鈕 -->
+                <div class="flex items-center gap-1 bg-slate-800/80 p-1 rounded-xl border border-slate-700/80">
+                    <button onclick="switchTrackButton(0, true)" id="btn-track-0" class="w-6 h-6 rounded-lg text-xs font-bold bg-white text-slate-900 transition">1</button>
+                    <button onclick="switchTrackButton(1, true)" id="btn-track-1" class="w-6 h-6 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">2</button>
+                    <button onclick="switchTrackButton(2, true)" id="btn-track-2" class="w-6 h-6 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">3</button>
+                    <button onclick="switchTrackButton(3, true)" id="btn-track-3" class="w-6 h-6 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">4</button>
+                </div>
+            </div>
+
+            <!-- 右側：Spotify 內嵌播放器 -->
+            <div class="w-full md:w-[400px] h-[80px] rounded-xl overflow-hidden bg-black/40 relative shrink-0">
+                <div id="spotifyEmbedContainer" class="w-full h-full">
+                    <iframe id="spotifyIframe" 
+                        src="https://open.spotify.com/embed/track/7oQku6a7j4laDq3zTI6CRf?utm_source=generator&theme=0" 
+                        width="100%" height="80" frameBorder="0" allowfullscreen="" 
+                        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="eager">
+                    </iframe>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // 初始化 Lucide 圖示
+        lucide.createIcons();
+
+        // 動態產生日文專區的閃爍星星粒子
+        function createStars() {
+            const starfield = document.getElementById('starfield');
+            if (!starfield) return;
+            for (let i = 0; i < 45; i++) {
+                const star = document.createElement('div');
+                star.className = 'star-particle';
+                const size = Math.random() * 4 + 2;
+                star.style.width = size + 'px';
+                star.style.height = size + 'px';
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.animationDelay = (Math.random() * 3) + 's';
+                starfield.appendChild(star);
+            }
+        }
+        createStars();
+
+        // 四個置物櫃的完整 Spotify Track ID 資料庫
+        const lockerData = [
+            {
+                name: 'R&B 櫃子',
+                themeClass: 'bg-rnb',
+                badgeClass: 'bg-amber-400 text-black',
+                faderFillClass: 'bg-gradient-to-t from-amber-600 to-yellow-300',
+                volTextClass: 'text-amber-300',
+                discClass: 'from-amber-500 to-yellow-200',
+                tracks: [
+                    '7oQku6a7j4laDq3zTI6CRf',
+                    '5iSLXNAsz6CeMeY8Cg86g0',
+                    '0sFRQBZqMHBKN5oU3wXCEX',
+                    '3WAwhUbUaGTlrMTN5nzuWb'
+                ]
+            },
+            {
+                name: '英文專區',
+                themeClass: 'bg-english',
+                badgeClass: 'bg-teal-400 text-teal-950',
+                faderFillClass: 'bg-gradient-to-t from-teal-500 to-red-500',
+                volTextClass: 'text-teal-300',
+                discClass: 'from-teal-400 to-red-500',
+                tracks: [
+                    '3dkWBNGauRAVVgc5Ignoud',
+                    '2LBqCSwhJGcFQeTHMVGwy3',
+                    '7d6zoOnSVP1s5GAuPzcuoX',
+                    '4SqWKzw0CbA05TGszDgMlc'
+                ]
+            },
+            {
+                name: '日文專區',
+                themeClass: 'bg-japanese',
+                badgeClass: 'bg-purple-300 text-purple-950',
+                faderFillClass: 'bg-gradient-to-t from-purple-600 to-pink-300',
+                volTextClass: 'text-pink-300',
+                discClass: 'from-purple-400 to-pink-300',
+                tracks: [
+                    '0OgBVLavb1pwjCQRvQCF30',
+                    '3L7ISJTvKx56uhsF28aJ4p',
+                    '4LUJzSLpBtgH3dpOH7J7Nf',
+                    '6chuWbcZQLlzDiNHyv77Nb'
+                ]
+            },
+            {
+                name: 'K-pop 專區',
+                themeClass: 'bg-kpop',
+                badgeClass: 'bg-pink-400 text-white',
+                faderFillClass: 'bg-gradient-to-t from-sky-400 to-pink-400',
+                volTextClass: 'text-sky-300',
+                discClass: 'from-sky-400 to-pink-400',
+                tracks: [
+                    '6vjt2smGK75oc9r2OGFfgp',
+                    '1D5L58KLBbceOynTP4DQnY',
+                    '49DTiFx70EuJLV7hDsCo6z',
+                    '4ni36cZOQZldZGpHyLHFqX'
+                ]
+            }
+        ];
+
+        let currentLockerIndex = 0;
+        let currentTrackIndex = 0;
+        let focusedLockerIndex = null;
+        let isMusicPaused = false;
+        let toastTimer = null;
+
+        function showShortcutToast(icon, text) {
+            const toast = document.getElementById('shortcutToast');
+            const iconEl = document.getElementById('shortcutToastIcon');
+            const textEl = document.getElementById('shortcutToastText');
+            if (!toast || !iconEl || !textEl) return;
+
+            iconEl.textContent = icon;
+            textEl.textContent = text;
+            toast.classList.add('show');
+
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 1600);
+        }
+
+        function resetPlayerDefaultTheme() {
+            const badge = document.getElementById('playerZoneBadge');
+            badge.textContent = 'R&B 櫃子';
+            badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-amber-400 text-black';
+            document.getElementById('djFaderFill').className = 'dj-fader-fill bg-gradient-to-t from-amber-600 to-amber-300';
+            document.getElementById('djVolumeText').className = 'text-xs font-mono font-bold text-amber-300';
+            const disc = document.getElementById('vinylDisc');
+            disc.className = 'w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-200 flex items-center justify-center shadow-inner shrink-0 border-2 border-slate-700 spinning transition-all duration-500 cursor-pointer';
+            disc.style.animationPlayState = isMusicPaused || djVolume === 0 ? 'paused' : 'running';
+        }
+
+        // ==================== 單一櫃子移至畫面視覺正中央 ====================
+        function applyStageFocus(activeIndex) {
+            const grid = document.getElementById('lockerGrid');
+            const header = document.getElementById('pageHeader');
+            const playerBar = document.getElementById('musicPlayerBar');
+            if (!grid) return;
+
+            const viewportCenterX = window.innerWidth / 2;
+            const headerBottom = header ? header.getBoundingClientRect().bottom : 200;
+            const playerTop = playerBar ? playerBar.getBoundingClientRect().top : (window.innerHeight - 100);
+            const availableCenterY = (headerBottom + playerTop) / 2 + 2;
+
+            for (let i = 0; i < 4; i++) {
+                const wrapper = document.getElementById(`locker-${i}`);
+                const box = document.getElementById(`box-${i}`);
+                if (!wrapper || !box) continue;
+
+                wrapper.style.transitionDelay = '0ms';
+                wrapper.style.transform = '';
+                wrapper.classList.remove('is-focused', 'is-exiting-left', 'is-exiting-right');
+
+                if (i === activeIndex) {
+                    const rect = wrapper.getBoundingClientRect();
+                    const itemCenterX = rect.left + rect.width / 2;
+                    const itemCenterY = rect.top + rect.height / 2;
+
+                    const doorProjectionOffset = window.innerWidth >= 640 ? Math.round(rect.width * 0.10) : 0;
+                    const deltaX = Math.round(viewportCenterX - itemCenterX + doorProjectionOffset);
+                    const deltaY = Math.max(0, Math.round(availableCenterY - itemCenterY));
+                    const scaleVal = window.innerWidth >= 1024 ? 1.06 : 1.02;
+
+                    wrapper.classList.add('is-focused');
+                    wrapper.style.transform = `translate3d(${deltaX}px, ${deltaY}px, 0) scale(${scaleVal})`;
+                    box.classList.add('open');
+                } else {
+                    box.classList.remove('open');
+                    const exitDelay = Math.abs(i - activeIndex) * 45;
+                    wrapper.style.transitionDelay = `${exitDelay}ms`;
+                    if (i < activeIndex) {
+                        wrapper.classList.add('is-exiting-left');
+                    } else {
+                        wrapper.classList.add('is-exiting-right');
+                    }
+                }
+            }
+        }
+
+        function closeAllLockers() {
+            const prevActive = focusedLockerIndex;
+            focusedLockerIndex = null;
+
+            let orderIndex = 0;
+            for (let i = 0; i < 4; i++) {
+                const wrapper = document.getElementById(`locker-${i}`);
+                const box = document.getElementById(`box-${i}`);
+                if (!wrapper || !box) continue;
+
+                box.classList.remove('open');
+                wrapper.classList.remove('is-focused', 'is-exiting-left', 'is-exiting-right');
+                wrapper.style.transform = '';
+
+                if (i === prevActive) {
+                    wrapper.style.transitionDelay = '0ms';
+                } else {
+                    orderIndex++;
+                    wrapper.style.transitionDelay = `${orderIndex * 90}ms`;
+                }
+            }
+
+            setTimeout(() => {
+                if (focusedLockerIndex === null) {
+                    for (let i = 0; i < 4; i++) {
+                        const wrapper = document.getElementById(`locker-${i}`);
+                        if (wrapper) wrapper.style.transitionDelay = '0ms';
+                    }
+                }
+            }, 950);
+
+            document.body.className = 'bg-default pb-36';
+            resetPlayerDefaultTheme();
+        }
+
+        function toggleLocker(index, autoPlayTrack = 0) {
+            const box = document.getElementById(`box-${index}`);
+            const isOpening = !box.classList.contains('open');
+
+            if (isOpening) {
+                focusedLockerIndex = index;
+                applyStageFocus(index);
+                document.body.className = `${lockerData[index].themeClass} pb-36`;
+                selectLockerTrack(index, autoPlayTrack, true);
+            } else {
+                closeAllLockers();
+            }
+        }
+
+        window.addEventListener('resize', () => {
+            if (focusedLockerIndex !== null) {
+                applyStageFocus(focusedLockerIndex);
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (focusedLockerIndex === null) return;
+
+            const clickedInsideFocusedLocker = e.target.closest(`#locker-${focusedLockerIndex}`);
+            const clickedInsidePlayer = e.target.closest('#musicPlayerBar');
+            const clickedInsideAI = e.target.closest('#aiJukeboxPanel') || e.target.closest('#aiResponseBox');
+
+            if (!clickedInsideFocusedLocker && !clickedInsidePlayer && !clickedInsideAI) {
+                closeAllLockers();
+            }
+        });
+
+        // ==================== Spotify IFrame API 控制器 ====================
+        let spotifyController = null;
+        let pendingTrackUri = 'spotify:track:7oQku6a7j4laDq3zTI6CRf';
+        let pendingAutoPlay = false;
+
+        window.onSpotifyIframeApiReady = (IFrameAPI) => {
+            const container = document.getElementById('spotifyEmbedContainer');
+            if (!container) return;
+            container.innerHTML = '<div id="spotifyApiMount"></div>';
+            const element = document.getElementById('spotifyApiMount');
+            const options = {
+                width: '100%',
+                height: '80',
+                uri: pendingTrackUri,
+                theme: '0'
+            };
+            IFrameAPI.createController(element, options, (EmbedController) => {
+                spotifyController = EmbedController;
+                EmbedController.addListener('playback_update', (e) => {
+                    if (!e || !e.data) return;
+                    const paused = e.data.isPaused;
+                    isMusicPaused = paused;
+                    const disc = document.getElementById('vinylDisc');
+                    const hint = document.getElementById('playerStatusHint');
+                    if (disc) {
+                        disc.style.animationPlayState = (!paused && djVolume > 0) ? 'running' : 'paused';
+                    }
+                    if (hint) {
+                        hint.textContent = paused
+                            ? '⏸️ 音樂已暫停（按空白鍵 1 下恢復播放）'
+                            : '▶️ 播放中・空白鍵 1 下暫停・2 下關門';
+                    }
+                });
+                if (pendingAutoPlay) {
+                    EmbedController.play();
+                    pendingAutoPlay = false;
+                }
+            });
+        };
+
+        (function loadSpotifyAPI() {
+            const tag = document.createElement('script');
+            tag.src = 'https://open.spotify.com/embed/iframe-api/v1';
+            tag.async = true;
+            document.body.appendChild(tag);
+        })();
+
+        function reclaimKeyboardFocus() {
+            if (document.activeElement && document.activeElement.tagName !== 'INPUT') {
+                try { document.activeElement.blur(); } catch (err) {}
+            }
+            window.focus();
+        }
+
+        function togglePlayPause() {
+            const iframe = document.getElementById('spotifyIframe');
+            const disc = document.getElementById('vinylDisc');
+            const hint = document.getElementById('playerStatusHint');
+
+            reclaimKeyboardFocus();
+
+            if (spotifyController) {
+                spotifyController.togglePlay();
+                isMusicPaused = !isMusicPaused;
+            } else {
+                isMusicPaused = !isMusicPaused;
+                if (iframe) {
+                    if (isMusicPaused) {
+                        iframe.dataset.pausedSrc = iframe.src;
+                        iframe.src = 'about:blank';
+                    } else if (iframe.dataset.pausedSrc) {
+                        iframe.src = iframe.dataset.pausedSrc;
+                    }
+                }
+            }
+
+            if (isMusicPaused) {
+                if (disc) disc.style.animationPlayState = 'paused';
+                if (hint) hint.textContent = '⏸️ 音樂已暫停（按空白鍵 1 下恢復播放）';
+                showShortcutToast('⏸️', '空白鍵 1 下：已暫停音樂');
+            } else {
+                if (disc && djVolume > 0) disc.style.animationPlayState = 'running';
+                if (hint) hint.textContent = '▶️ 播放中・空白鍵 1 下暫停・2 下關門';
+                showShortcutToast('▶️', '空白鍵 1 下：繼續播放音樂');
+            }
+        }
+
+        function triggerAutoPlayAttempt() {
+            const hint = document.getElementById('playerStatusHint');
+            const disc = document.getElementById('vinylDisc');
+
+            isMusicPaused = false;
+            if (disc && djVolume > 0) disc.style.animationPlayState = 'running';
+
+            if (spotifyController) {
+                try {
+                    spotifyController.play();
+                } catch (err) {}
+            } else {
+                pendingAutoPlay = true;
+            }
+
+            reclaimKeyboardFocus();
+
+            if (hint) {
+                hint.textContent = '▶️ 已載入曲目・空白鍵 1 下暫停・2 下關門';
+            }
+        }
+
+        // ==================== 鍵盤空白鍵快捷互動 ====================
+        let spaceClickCount = 0;
+        let spaceClickTimer = null;
+
+        window.addEventListener('keydown', (e) => {
+            const activeTag = document.activeElement?.tagName;
+            if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+
+            if (e.code === 'Space' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                spaceClickCount++;
+
+                if (spaceClickCount === 1) {
+                    spaceClickTimer = setTimeout(() => {
+                        togglePlayPause();
+                        spaceClickCount = 0;
+                    }, 260);
+                } else if (spaceClickCount >= 2) {
+                    clearTimeout(spaceClickTimer);
+                    spaceClickCount = 0;
+                    if (focusedLockerIndex !== null) {
+                        closeAllLockers();
+                        showShortcutToast('🚪', '連按兩下空白鍵：已關閉櫃門');
+                    } else {
+                        showShortcutToast('ℹ️', '目前所有櫃門皆已關閉');
+                    }
+                }
+            }
+        }, true);
+
+        // ==================== DJ 混音台音量控制器邏輯 ====================
+        let djVolume = 75;
+        let lastVolumeBeforeMute = 75;
+        let audioCtx = null;
+
+        function playFaderTickSound(vol) {
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(180 + vol * 3, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.03 * (vol / 100), audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.04);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.04);
+            } catch (e) {}
+        }
+
+        function setDJVolume(newVol, playSound = true) {
+            djVolume = Math.max(0, Math.min(100, Math.round(newVol)));
+            const fill = document.getElementById('djFaderFill');
+            const knob = document.getElementById('djFaderKnob');
+            const text = document.getElementById('djVolumeText');
+            const disc = document.getElementById('vinylDisc');
+            const muteBtn = document.getElementById('djMuteBtn');
+
+            fill.style.height = djVolume + '%';
+            knob.style.bottom = djVolume + '%';
+            text.textContent = djVolume + '%';
+
+            if (djVolume === 0) {
+                disc.style.animationPlayState = 'paused';
+                muteBtn.innerHTML = '<i data-lucide="volume-x" class="w-3.5 h-3.5 text-rose-400"></i>';
+            } else {
+                disc.style.animationPlayState = isMusicPaused ? 'paused' : 'running';
+                disc.style.animationDuration = Math.max(1.5, 6 - (djVolume / 100) * 4) + 's';
+                muteBtn.innerHTML = '<i data-lucide="volume-2" class="w-3.5 h-3.5"></i>';
+            }
+            lucide.createIcons();
+
+            if (playSound && djVolume % 5 === 0) {
+                playFaderTickSound(djVolume);
+            }
+        }
+
+        function toggleMuteDJ() {
+            if (djVolume > 0) {
+                lastVolumeBeforeMute = djVolume;
+                setDJVolume(0, false);
+            } else {
+                setDJVolume(lastVolumeBeforeMute || 75, true);
+            }
+        }
+
+        function initDJFader() {
+            const track = document.getElementById('djFaderTrack');
+            let isDragging = false;
+
+            const updateFromClientY = (clientY) => {
+                const rect = track.getBoundingClientRect();
+                const ratio = 1 - ((clientY - rect.top) / rect.height);
+                setDJVolume(ratio * 100, true);
+            };
+
+            track.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                updateFromClientY(e.clientY);
+            });
+            window.addEventListener('mousemove', (e) => {
+                if (isDragging) updateFromClientY(e.clientY);
+            });
+            window.addEventListener('mouseup', () => {
+                isDragging = false;
+            });
+
+            track.addEventListener('touchstart', (e) => {
+                isDragging = true;
+                updateFromClientY(e.touches[0].clientY);
+            }, { passive: true });
+            window.addEventListener('touchmove', (e) => {
+                if (isDragging && e.touches.length > 0) {
+                    updateFromClientY(e.touches[0].clientY);
+                }
+            }, { passive: true });
+            window.addEventListener('touchend', () => {
+                isDragging = false;
+            });
+        }
+        initDJFader();
+
+        function selectLockerTrack(lockerIdx, trackIdx, shouldAutoPlay = false) {
+            currentLockerIndex = lockerIdx;
+            currentTrackIndex = trackIdx;
+
+            const zone = lockerData[lockerIdx];
+            const trackId = zone.tracks[trackIdx];
+
+            pendingTrackUri = `spotify:track:${trackId}`;
+            if (spotifyController) {
+                spotifyController.loadUri(pendingTrackUri);
+                if (shouldAutoPlay) {
+                    spotifyController.play();
+                }
+            } else {
+                const iframe = document.getElementById('spotifyIframe');
+                if (iframe) {
+                    iframe.src = `https://open.spotify.com/embed/track/${trackId}?utm_source=generator&theme=0`;
+                }
+            }
+
+            const badge = document.getElementById('playerZoneBadge');
+            badge.textContent = zone.name;
+            badge.className = `text-[10px] font-bold px-2 py-0.5 rounded ${zone.badgeClass}`;
+
+            document.getElementById('djFaderFill').className = `dj-fader-fill ${zone.faderFillClass}`;
+            document.getElementById('djVolumeText').className = `text-xs font-mono font-bold ${zone.volTextClass}`;
+            document.getElementById('vinylDisc').className = `w-10 h-10 rounded-full bg-gradient-to-tr ${zone.discClass} flex items-center justify-center shadow-inner shrink-0 border-2 border-slate-700 spinning transition-all duration-500 cursor-pointer`;
+
+            document.getElementById('playerTrackNum').textContent = `Track 0${trackIdx + 1} / 04`;
+
+            for (let i = 0; i < 4; i++) {
+                const btn = document.getElementById(`btn-track-${i}`);
+                if (i === trackIdx) {
+                    btn.className = 'w-6 h-6 rounded-lg text-xs font-bold bg-white text-slate-900 transition shadow';
+                } else {
+                    btn.className = 'w-6 h-6 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition';
+                }
+            }
+
+            if (shouldAutoPlay) {
+                triggerAutoPlayAttempt();
+            }
+        }
+
+        function switchTrackButton(trackIdx, shouldAutoPlay = true) {
+            selectLockerTrack(currentLockerIndex, trackIdx, shouldAutoPlay);
+        }
+
+        // ==================== AI 心情分析開櫃推薦 ====================
+        function askAIMood() {
+            const input = document.getElementById('moodInput').value.trim();
+            const responseBox = document.getElementById('aiResponseBox');
+            const responseText = document.getElementById('aiResponseText');
+
+            let targetIndex = 0;
+            let message = '';
+
+            if (!input) {
+                targetIndex = Math.floor(Math.random() * 4);
+                message = `你沒有輸入文字，AI 隨機幫你開啟了「${lockerData[targetIndex].name}」來轉換心情！`;
+            } else if (/深夜|emo|累|放鬆|睡|晚安|難過|失戀|安靜|爵士|rnb/i.test(input)) {
+                targetIndex = 0;
+                message = `偵測到你想沉澱或放鬆的情緒，為你開啟黑金奢華「R&B 櫃子」，讓靈魂樂陪伴你。`;
+            } else if (/開車|兜風|美式|英文|陽光|chill|旅行|公路|自由/i.test(input)) {
+                targetIndex = 1;
+                message = `這股自由隨性的氛圍最適合「英文專區」的美式復古點唱機，出發吧！`;
+            } else if (/日本|東京|星星|動漫|日文|夢幻|浪漫|夜空|純愛/i.test(input)) {
+                targetIndex = 2;
+                message = `為你點亮粉紫星光夜空！「日文專區」的旋律正適合此刻浪漫的你。`;
+            } else if (/跳舞|嗨|開心|衝|讀書|運動|應援|偶像|kpop|韓/i.test(input)) {
+                targetIndex = 3;
+                message = `能量滿點！立刻為你打開藍粉應援舞台「K-pop 專區」，跟著節拍動起來！`;
+            } else {
+                targetIndex = Math.floor(Math.random() * 4);
+                message = `根據「${input}」的氛圍，AI 推薦你聽聽「${lockerData[targetIndex].name}」的精選歌單！`;
+            }
+
+            const randomTrack = Math.floor(Math.random() * 4);
+            if (focusedLockerIndex !== targetIndex) {
+                toggleLocker(targetIndex, randomTrack);
+            } else {
+                selectLockerTrack(targetIndex, randomTrack, true);
+            }
+
+            responseText.textContent = message;
+            responseBox.classList.remove('hidden');
+        }
+    </script>
 </body>
-
 </html>
